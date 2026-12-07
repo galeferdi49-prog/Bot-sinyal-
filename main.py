@@ -60,7 +60,7 @@ def kirim(pesan):
 def cek():
     for nama, sym in COINS.items():
         try:
-            df = yf.download(sym, period="2d", interval="30m", progress=False)
+            df = yf.download(sym, period="1d", interval="5m", progress=False)
             if df.empty:
                 continue
             close = df["Close"]
@@ -74,4 +74,4 @@ def cek():
 
 while True:
     cek()
-    time.sleep(1800)
+    time.sleep(300)
