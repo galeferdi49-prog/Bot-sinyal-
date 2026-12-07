@@ -10,7 +10,7 @@ def get_rsi(symbol):
     df = yf.download(symbol, period="3mo", interval="1d", progress=False)
     if df.empty:
         return None, None
-    close = df['Close'].flatten()
+    close = pd.Series(df['Close'].to_numpy().flatten())
     delta = close.diff()
     gain = delta.where(delta > 0, 0).rolling(14).mean()
     loss = -delta.where(delta < 0, 0).rolling(14).mean()
