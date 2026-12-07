@@ -1,75 +1,91 @@
 import os
-import time
-import requests
 import yfinance as yf
+import requests
 
-TOKEN = os.getenv("TOKEN")
-CHAT_ID = os.getenv("CHAT_ID")
+TELEGRAM_TOKEN = os.getenv("TELEGRAM_TOKEN")
+TELEGRAM_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID")
 
-COINS = {
-    "BTC": "BTC-USD",
-    "ETH": "ETH-USD",
-    "SOL": "SOL-USD",
-}
+def kirim_telegram(pesan):
+    if not TELEGRAM_TOKEN or not TELEGRAM_CHAT_ID:
+        print("Token / Chat ID belum di-set")
+        return
+    url = f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/sendMessage"
+    data = {
+        "chat_id": TELEGRAM_CHAT_ID,
+        "text": pesan,
+        "parse_mode": "Markdown"
+    }
+    r = requests.post(url, data=data, timeout=20)
+    print("Telegram:", r.status_code)
 
-def sinyal(harga, high, low):
-    lookback = 50
-    res = high.iloc[-lookback:].max()
+def sinyal(high, low, close, harga):
+    lookback = 30
     sup = low.iloc[-lookback:].min()
-    tol = harga * 0.005
-    near_sup = abs(harga - sup) <= tol
-    near_res = abs(harga - res) <= tol
+    res = high.iloc[-lookback:].max()
 
-    if near_sup:
-        tp = harga * 1.04
-        sl = harga * 0.99
-        return (
-            f"BUY ✅ GAS CUY!\n"
-            f"Harga: {harga:.2f}\n"
-            f"Support: {sup:.2f}\n"
-            f"TP: {tp:.2f}\n"
-            f"SL: {sl:.2f}\n\n"
-            f"Udah di lantai, jangan FOMO all-in, santai aja! 🚬"
-        )
-    if near_res:
-        tp = harga * 0.96
-        sl = harga * 1.01
-        return (
-            f"SELL 🔻 UDAH DI ATAP!\n"
-            f"Harga: {harga:.2f}\n"
-            f"Resistance: {res:.2f}\n"
-            f"TP: {tp:.2f}\n"
-            f"SL: {sl:.2f}\n\n"
-            f"Jangan serakah, amankan cuan! 💸"
-        )
-    return (
-        f"WAIT 🟡 SABAR CUY, JANGAN FOMO!\n"
-        f"Harga: {harga:.2f}\n"
-        f"Support: {sup:.2f} | Res: {res:.2f}\n"
-        f"Market lagi di tengah, ngopi dulu aja ☕🚬"
-    )
+    if abs(harga - sup) / sup < 0.02:
+        return "BUY", sup, res
+    elif abs(harga - res) / res < 0.02:
+        return "SELL", sup, res
+    else:
+        return None
 
-def kirim(pesan):
-    url = f"https://api.telegram.org/bot{TOKEN}/sendMessage"
-    data = {"chat_id": CHAT_ID, "text": pesan}
+def ambil_harga(symbol):
     try:
-        requests.post(url, data=data, timeout=10)
+        df = yf.download(symbol, period="1d", interval="1m", progress=False)
+        if df.empty:
+            return None
+        # Fix yfinance baru yang kolomnya jadi MultiIndex
+        df.columns = [c[0] if isinstance(c, tuple) else c for c in df.columns]
+        return float(df["Close"].iloc[-1])
     except Exception as e:
-        print(e)
+        print(symbol, "ambil_harga error:", e)
+        return None
 
 def cek():
-    for nama, sym in COINS.items():
+    coins = [
+        ("BTC-USD", "BTC"),
+        ("ETH-USD", "ETH"),
+        ("SOL-USD", "SOL"),
+    ]
+
+    for symbol, nama in coins:
         try:
-            df = yf.download(sym, period="1d", interval="5m", progress=False)
+            df = yf.download(symbol, period="3mo", interval="1d", progress=False)
             if df.empty:
                 continue
-            close = df["Close"]
+
+            # Fix yfinance baru yang kolomnya jadi MultiIndex
+            df.columns = [c[0] if isinstance(c, tuple) else c for c in df.columns]
+
+            harga = float(df["Close"].iloc[-1])
             high = df["High"]
             low = df["Low"]
-            harga = float(close.iloc[-1])
-            pesan = sinyal(harga, high, low)
-            kirim(f"{nama} ({sym}) - {pesan}")
+            close = df["Close"]
+
+            result = sinyal(high, low, close, harga)
+            if result is None:
+                print(nama, "tidak ada sinyal, harga:", harga)
+                continue
+
+            sinyal_, support, resist = result
+
+            if sinyal_ == "BUY":
+                tp = harga * 1.03
+                sl = harga * 0.98
+            else:
+                tp = harga * 0.97
+                sl = harga * 1.02
+
+            pesan = f"🚨 *SINYAL {sinyal_} {symbol}*\n"
+            pesan += f"Harga: ${harga:,.2f}\n"
+            pesan += f"Support: ${support:,.2f} | Resist: ${resist:,.2f}\n"
+            pesan += f"TP: ${tp:,.2f} | SL: ${sl:,.2f}\n"
+
+            print(pesan)
+            kirim_telegram(pesan)
+
         except Exception as e:
-            print(nama, e) 
+            print(nama, e)
 
 cek()
