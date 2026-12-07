@@ -70,8 +70,6 @@ def cek():
             pesan = sinyal(harga, high, low)
             kirim(f"{nama} ({sym}) - {pesan}")
         except Exception as e:
-            print(nama, e)
+            print(nama, e) 
 
-while True:
-    cek()
-    time.sleep(300)
+cek()
