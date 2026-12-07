@@ -1,60 +1,77 @@
-import yfinance as yf
-import pandas as pd
-import requests
 import os
+import time
+import requests
+import yfinance as yf
 
-TOKEN = os.getenv("TELEGRAM_TOKEN")
-CHAT_ID = os.getenv("TELEGRAM_CHAT_ID")
+TOKEN = os.getenv("TOKEN")
+CHAT_ID = os.getenv("CHAT_ID")
 
-def get_data(symbol):
-    df = yf.download(symbol, period="3mo", interval="1h", progress=False)
-    if df.empty:
-        return None, None, None, None
-    close = pd.Series(df['Close'].to_numpy().flatten())
-    high = pd.Series(df['High'].to_numpy().flatten())
-    low = pd.Series(df['Low'].to_numpy().flatten())
-    delta = close.diff()
-    gain = delta.where(delta > 0, 0).rolling(14).mean()
-    loss = -delta.where(delta < 0, 0).rolling(14).mean()
-    rs = gain / loss
-    rsi = 100 - (100 / (1 + rs))
-    return float(close.iloc[-1]), float(rsi.iloc[-1]), high, low
-
-def sinyal(rsi, harga, high, low):
-    # --- SNR Simpel ---
-    lookback = 50
-    resistance = high.iloc[-lookback:].max()
-    support = low.iloc[-lookback:].min()
-    tolerance = harga * 0.005
-    near_support = abs(harga - support) <= tolerance
-    near_resistance = abs(harga - resistance) <= tolerance
-
-    signal = None
-    if rsi < 30 and near_support:
-        signal = "BUY"
-    elif rsi > 70 and near_resistance:
-        signal = "SELL"
-
-    if signal == "BUY":
-        tp = harga * 1.04
-        sl = harga * 0.99
-        return f"BUY ✅\nTP: {tp:.2f}\nSL: {sl:.2f}"
-    elif signal == "SELL":
-        tp = harga * 0.96
-        sl = harga * 1.01
-        return f"SELL 🔻\nTP: {tp:.2f}\nSL: {sl:.2f}"
-    return "WAIT 🟡"
-
-assets = {
-    "BTC-USD": "Bitcoin",
-    "ETH-USD": "Ethereum",
-    "SOL-USD": "Solana",
+COINS = {
+    "BTC": "BTC-USD",
+    "ETH": "ETH-USD",
+    "SOL": "SOL-USD",
 }
 
-for sym, nama in assets.items():
-    harga, rsi, high, low = get_data(sym)
-    if harga is None:
-        continue
-    pesan = sinyal(rsi, harga, high, low)
-    requests.post(f"https://api.telegram.org/bot{TOKEN}/sendMessage", data={"chat_id": CHAT_ID, "text": f"{nama} ({sym}) - {pesan}"})
-    print(f"{nama}: {pesan}")
+def sinyal(harga, high, low):
+    lookback = 50
+    res = high.iloc[-lookback:].max()
+    sup = low.iloc[-lookback:].min()
+    tol = harga * 0.005
+    near_sup = abs(harga - sup) <= tol
+    near_res = abs(harga - res) <= tol
+
+    if near_sup:
+        tp = harga * 1.04
+        sl = harga * 0.99
+        return (
+            f"BUY ✅ GAS CUY!\n"
+            f"Harga: {harga:.2f}\n"
+            f"Support: {sup:.2f}\n"
+            f"TP: {tp:.2f}\n"
+            f"SL: {sl:.2f}\n\n"
+            f"Udah di lantai, jangan FOMO all-in, santai aja! 🚬"
+        )
+    if near_res:
+        tp = harga * 0.96
+        sl = harga * 1.01
+        return (
+            f"SELL 🔻 UDAH DI ATAP!\n"
+            f"Harga: {harga:.2f}\n"
+            f"Resistance: {res:.2f}\n"
+            f"TP: {tp:.2f}\n"
+            f"SL: {sl:.2f}\n\n"
+            f"Jangan serakah, amankan cuan! 💸"
+        )
+    return (
+        f"WAIT 🟡 SABAR CUY, JANGAN FOMO!\n"
+        f"Harga: {harga:.2f}\n"
+        f"Support: {sup:.2f} | Res: {res:.2f}\n"
+        f"Market lagi di tengah, ngopi dulu aja ☕🚬"
+    )
+
+def kirim(pesan):
+    url = f"https://api.telegram.org/bot{TOKEN}/sendMessage"
+    data = {"chat_id": CHAT_ID, "text": pesan}
+    try:
+        requests.post(url, data=data, timeout=10)
+    except Exception as e:
+        print(e)
+
+def cek():
+    for nama, sym in COINS.items():
+        try:
+            df = yf.download(sym, period="2d", interval="30m", progress=False)
+            if df.empty:
+                continue
+            close = df["Close"]
+            high = df["High"]
+            low = df["Low"]
+            harga = float(close.iloc[-1])
+            pesan = sinyal(harga, high, low)
+            kirim(f"{nama} ({sym}) - {pesan}")
+        except Exception as e:
+            print(nama, e)
+
+while True:
+    cek()
+    time.sleep(1800)
