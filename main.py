@@ -102,9 +102,4 @@ def cek():
         except Exception as e:
             print(nama, "error:", e)
 
-    # Biar lu tau botnya jalan & telegram nyambung, kirim heartbeat kalo gak ada sinyal
-    # Kalo lu gak mau spam, hapus 2 baris di bawah ini
-    if not ada_sinyal:
-        kirim_telegram("✅ Bot jalan, cek selesai. Belum ada sinyal SnR (H1) untuk BTC/ETH/SOL.")
-
 cek()
